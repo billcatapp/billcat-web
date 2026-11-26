@@ -1,5 +1,142 @@
 {
+  "redirects": [
+    {
+      "source": "/features.html",
+      "destination": "/features",
+      "permanent": true
+    },
+    {
+      "source": "/pricing.html",
+      "destination": "/pricing",
+      "permanent": true
+    },
+    {
+      "source": "/download.html",
+      "destination": "/download",
+      "permanent": true
+    },
+    {
+      "source": "/privacy.html",
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
+      "source": "/contact-us.html",
+      "destination": "/contact-us",
+      "permanent": true
+    },
+    {
+      "source": "/billing-software-for-mobile-shop.html",
+      "destination": "/billing-software-for-mobile-shop",
+      "permanent": true
+    },
+    {
+      "source": "/billing-software-for-textile-shop.html",
+      "destination": "/billing-software-for-textile-shop",
+      "permanent": true
+    },
+    {
+      "source": "/billing-software-for-pharmacy.html",
+      "destination": "/billing-software-for-pharmacy",
+      "permanent": true
+    },
+    {
+      "source": "/billing-software-for-kirana-store.html",
+      "destination": "/billing-software-for-kirana-store",
+      "permanent": true
+    },
+    {
+      "source": "/billing-software-for-supermarket.html",
+      "destination": "/billing-software-for-supermarket",
+      "permanent": true
+    },
+    {
+      "source": "/billing-software-for-hardware-shop.html",
+      "destination": "/billing-software-for-hardware-shop",
+      "permanent": true
+    },
+    {
+      "source": "/billing-software-for-restaurant.html",
+      "destination": "/billing-software-for-restaurant",
+      "permanent": true
+    },
+    {
+      "source": "/billing-software-for-bakery.html",
+      "destination": "/billing-software-for-bakery",
+      "permanent": true
+    },
+    {
+      "source": "/billing-software-for-jewellery-shop.html",
+      "destination": "/billing-software-for-jewellery-shop",
+      "permanent": true
+    },
+    {
+      "source": "/billing-software-for-electrical-shop.html",
+      "destination": "/billing-software-for-electrical-shop",
+      "permanent": true
+    }
+  ],
   "rewrites": [
+    {
+      "source": "/features",
+      "destination": "/features.html"
+    },
+    {
+      "source": "/pricing",
+      "destination": "/pricing.html"
+    },
+    {
+      "source": "/download",
+      "destination": "/download.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/privacy.html"
+    },
+    {
+      "source": "/contact-us",
+      "destination": "/contact-us.html"
+    },
+    {
+      "source": "/billing-software-for-mobile-shop",
+      "destination": "/billing-software-for-mobile-shop.html"
+    },
+    {
+      "source": "/billing-software-for-textile-shop",
+      "destination": "/billing-software-for-textile-shop.html"
+    },
+    {
+      "source": "/billing-software-for-pharmacy",
+      "destination": "/billing-software-for-pharmacy.html"
+    },
+    {
+      "source": "/billing-software-for-kirana-store",
+      "destination": "/billing-software-for-kirana-store.html"
+    },
+    {
+      "source": "/billing-software-for-supermarket",
+      "destination": "/billing-software-for-supermarket.html"
+    },
+    {
+      "source": "/billing-software-for-hardware-shop",
+      "destination": "/billing-software-for-hardware-shop.html"
+    },
+    {
+      "source": "/billing-software-for-restaurant",
+      "destination": "/billing-software-for-restaurant.html"
+    },
+    {
+      "source": "/billing-software-for-bakery",
+      "destination": "/billing-software-for-bakery.html"
+    },
+    {
+      "source": "/billing-software-for-jewellery-shop",
+      "destination": "/billing-software-for-jewellery-shop.html"
+    },
+    {
+      "source": "/billing-software-for-electrical-shop",
+      "destination": "/billing-software-for-electrical-shop.html"
+    },
     {
       "source": "/g/:code",
       "destination": "/api/group?code=:code"
@@ -21,8 +158,14 @@
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "X-Frame-Options", "value": "DENY" }
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        }
       ]
     }
   ]
