@@ -102,6 +102,7 @@ const ICONS = {
   mail: 'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z',
   share: 'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z',
   download: 'M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z',
+  rupee: 'M13.66 7c-.56-1.18-1.76-2-3.16-2H6V3h12v2h-3.26c.48.58.84 1.26 1.04 2H18v2h-2.02c-.25 2.8-2.61 5-5.48 5h-.73l6.73 7h-2.77L7 14v-2h3.5c1.76 0 3.22-1.3 3.46-3H6V7h7.66z',
 };
 
 function icon(name, cls) {
@@ -169,18 +170,25 @@ function renderHtml({ tx, settings, shortUid, branch }) {
   const row = (label, value, cls = '') =>
     `<li class="row ${cls}"><span>${label}</span><span class="num">${value}</span></li>`;
 
-  let payment = escHtml(tx.payment_method || 'Cash');
+  let payment = escHtml((tx.payment_method || 'Cash').toUpperCase());
   if (hybridCash > 0.005 || hybridUpi > 0.005) {
     payment += ` <span class="muted">(Cash ${fmt(hybridCash, sym)} + UPI ${fmt(hybridUpi, sym)})</span>`;
   }
 
   const barcode = barcodeSvg(rawInvoiceNo);
 
+  // Pay Now opens Google Pay to the shop's UPI ID: for what is still owed on
+  // a credit bill, else the bill total. Not shown without a UPI ID, or on a
+  // bill with nothing to pay (a return).
+  const payAmount = balanceDue > 0.005 ? balanceDue : total;
+  const showPay = !!upiId && payAmount > 0.005;
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="format-detection" content="telephone=no,email=no,address=no,date=no">
 <title>Invoice ${invoiceNo} — ${storeName}</title>
 <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Spline+Sans+Mono:wght@400;500&family=Ubuntu:wght@700&display=swap" rel="stylesheet">
 <style>
@@ -197,7 +205,8 @@ ul{list-style:none}
 .lbl{font-size:10px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:#404A39}
 header{padding-top:16px;padding-bottom:12px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
 .logo{height:64px;max-width:176px;object-fit:contain;margin-bottom:4px}
-.store-name{font-size:14px;font-weight:700;line-height:20px}
+.store-name{font-size:18px;font-weight:700;line-height:24px}
+a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important;pointer-events:none}
 .store-sub{font-size:11px;color:#404A39;line-height:1.35}
 .contacts{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 12px;padding-top:2px;font-size:11px;color:#404A39}
 .contacts span{display:inline-flex;align-items:center;gap:4px}
@@ -241,6 +250,10 @@ footer{display:flex;flex-direction:column}
 .btn-share{background:#fff;color:#171D14;border:1px solid rgba(191,202,181,.6)}
 .btn-dl{background:#1D6D00;color:#fff;border:0}
 .btn-dl .ic{color:#fff}
+.btn-dl.alt{background:#fff;color:#1D6D00;border:1px solid #1D6D00}
+.btn-dl.alt .ic{color:#1D6D00}
+.btn-pay{background:#1D6D00;color:#fff;border:0;text-decoration:none}
+.btn-pay .ic{color:#fff}
 @media print{body{background:#fff;padding:0}main{box-shadow:none;max-width:none}.actions{display:none}}
 </style>
 </head>
@@ -257,7 +270,6 @@ footer{display:flex;flex-direction:column}
         ${storeEmail ? `<span>${icon('mail', 'ic')}<span>${storeEmail}</span></span>` : ''}
       </div>` : ''}
       ${gstin ? `<div class="gst"><span class="lbl">GST:</span><span class="mono">${gstin}</span></div>` : ''}
-      ${upiId ? `<div class="gst"><span class="lbl">UPI:</span><span class="mono">${upiId}</span></div>` : ''}
     </header>
 
     <section class="px" style="padding-bottom:12px">
@@ -320,10 +332,27 @@ footer{display:flex;flex-direction:column}
 
   <div class="actions">
     <button type="button" class="btn btn-share" id="share">${icon('share', 'ic')}<span>Share</span></button>
-    <button type="button" class="btn btn-dl" onclick="window.print()">${icon('download', 'ic')}<span>Download Bill</span></button>
+    <button type="button" class="btn btn-dl${showPay ? ' alt' : ''}" onclick="window.print()">${icon('download', 'ic')}<span>${showPay ? 'Download' : 'Download Bill'}</span></button>
+    ${showPay ? `<a class="btn btn-pay" id="pay" href="#" data-pa="${upiId}" data-pn="${storeName}" data-am="${payAmount.toFixed(2)}" data-tn="Invoice ${invoiceNo}">${icon('rupee', 'ic')}<span>Pay Now</span></a>` : ''}
   </div>
 </main>
 <script>
+var pay = document.getElementById('pay');
+if (pay) pay.addEventListener('click', function (e) {
+  e.preventDefault();
+  var d = pay.dataset;
+  var q = 'pa=' + encodeURIComponent(d.pa) + '&pn=' + encodeURIComponent(d.pn) +
+    '&am=' + d.am + '&cu=INR&tn=' + encodeURIComponent(d.tn);
+  var ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod/i.test(ua)) {
+    location.href = 'gpay://upi/pay?' + q;
+  } else if (/Android/i.test(ua)) {
+    location.href = 'intent://pay?' + q +
+      '#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end';
+  } else {
+    alert('Open this bill on your phone to pay with Google Pay.');
+  }
+});
 document.getElementById('share').addEventListener('click', async function () {
   var data = { title: document.title, url: location.href };
   if (navigator.share) {
