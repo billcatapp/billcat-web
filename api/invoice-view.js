@@ -36,8 +36,14 @@ async function supabasePost(path, body) {
   return res.json();
 }
 
+// Money as the shop writes it: Indian grouping, two decimals (₹74,500.00).
 function fmt(n, sym = '₹') {
-  return `${sym}${Number(n).toFixed(2)}`;
+  const v = Number(n) || 0;
+  const s = Math.abs(v).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `${v < 0 ? '−' : ''}${sym}${s}`;
 }
 
 function escHtml(s) {
@@ -46,6 +52,60 @@ function escHtml(s) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+// Code 128 (set B) bar widths for values 0-106: bar, space, bar, space…
+const CODE128 = [
+  '212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213',
+  '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221', '223211', '221132',
+  '221231', '213212', '223112', '312131', '311222', '321122', '321221', '312212', '322112', '322211',
+  '212123', '212321', '232121', '111323', '131123', '131321', '112313', '132113', '132311', '211313',
+  '231113', '231311', '112133', '112331', '132131', '113123', '113321', '133121', '313121', '211331',
+  '231131', '213113', '213311', '213131', '311123', '311321', '331121', '312113', '312311', '332111',
+  '314111', '221411', '431111', '111224', '111422', '121124', '121421', '141122', '141221', '112214',
+  '112412', '122114', '122411', '142112', '142211', '241211', '221114', '413111', '241112', '134111',
+  '111242', '121142', '121241', '114212', '124112', '124211', '411212', '421112', '421211', '212141',
+  '214121', '412121', '111143', '111341', '131141', '114113', '114311', '411113', '411311', '113141',
+  '114131', '311141', '411131', '211412', '211214', '211232', '2331112',
+];
+
+// A scannable Code 128 barcode of [text] as inline SVG, or '' when the text
+// has a character set B can't carry.
+function barcodeSvg(text) {
+  const codes = [];
+  for (const ch of String(text)) {
+    const c = ch.charCodeAt(0);
+    if (c < 32 || c > 126) return '';
+    codes.push(c - 32);
+  }
+  if (!codes.length) return '';
+  let check = 104;
+  codes.forEach((v, i) => { check += v * (i + 1); });
+  const seq = [104, ...codes, check % 103, 106];
+  const quiet = 10;
+  let x = quiet;
+  const bars = [];
+  for (const v of seq) {
+    const widths = CODE128[v];
+    for (let i = 0; i < widths.length; i++) {
+      const w = Number(widths[i]);
+      if (i % 2 === 0) bars.push(`<rect x="${x}" y="0" width="${w}" height="50"/>`);
+      x += w;
+    }
+  }
+  const total = x + quiet;
+  return `<svg class="barcode" viewBox="0 0 ${total} 50" preserveAspectRatio="none" shape-rendering="crispEdges" style="width:${Math.min(total * 1.3, 300)}px" xmlns="http://www.w3.org/2000/svg" fill="currentColor">${bars.join('')}</svg>`;
+}
+
+const ICONS = {
+  call: 'M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z',
+  mail: 'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z',
+  share: 'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z',
+  download: 'M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z',
+};
+
+function icon(name, cls) {
+  return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="${ICONS[name]}"/></svg>`;
 }
 
 function renderHtml({ tx, settings, shortUid, branch }) {
@@ -61,147 +121,223 @@ function renderHtml({ tx, settings, shortUid, branch }) {
 
   const customerName = escHtml(tx.customer_name || '');
   const customerPhone = escHtml(tx.customer_phone || '');
-  const invoiceNo = escHtml(tx.id.replace(/-/g, '').substring(0, 6).toUpperCase());
+  // The number the bill was issued under, as the app shows it; very old
+  // bills without one fall back to the short id.
+  const rawInvoiceNo = tx.invoice_number || tx.id.replace(/-/g, '').substring(0, 6).toUpperCase();
+  const invoiceNo = escHtml(rawInvoiceNo);
+  // Read in UTC, as before: the app stores the shop's own clock time, and the
+  // server runs in UTC, so this gives back the time printed on the bill.
   const date = new Date(tx.created_at);
-  const dateStr = `${date.getDate()}/${date.getMonth() + 1}/${date.getFullYear()}`;
-  const timeStr = date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  const pad = (n) => String(n).padStart(2, '0');
+  const h24 = date.getUTCHours();
+  const dateStr = `${pad(date.getUTCDate())}/${pad(date.getUTCMonth() + 1)}/${date.getUTCFullYear()}`;
+  const timeStr = `${pad(h24 % 12 || 12)}:${pad(date.getUTCMinutes())} ${h24 < 12 ? 'AM' : 'PM'}`;
 
   const items = Array.isArray(tx.items) ? tx.items : JSON.parse(tx.items || '[]');
 
-  const itemRows = items.map(item => `
-    <tr>
-      <td>${escHtml(item.productName || item.name || '')}</td>
-      <td class="center">${item.quantity}</td>
-      <td class="right">${fmt(item.price, sym)}</td>
-      <td class="right">${fmt((item.price * item.quantity), sym)}</td>
-    </tr>`).join('');
+  const itemRows = items.map(item => {
+    const name = item.productName || item.name || '';
+    const label = item.variantLabel ? `${name} (${item.variantLabel})` : name;
+    const note = item.description || '';
+    return `
+      <li class="item">
+        <div class="grid">
+          <span class="item-name">${escHtml(label)}</span>
+          <span class="num right">${fmt(item.price, sym)}</span>
+          <span class="num center">${escHtml(item.quantity)}</span>
+          <span class="item-amt right">${fmt(item.price * item.quantity, sym)}</span>
+        </div>
+        ${note ? `<div class="item-note">${escHtml(note)}</div>` : ''}
+      </li>`;
+  }).join('');
 
   const discount = Number(tx.discount_amount) || 0;
   const tax = Number(tx.tax_amount) || 0;
   const subtotal = Number(tx.subtotal) || 0;
   const total = Number(tx.total) || 0;
+  const balanceDue = Number(tx.balance_due) || 0;
+  const hybridCash = Number(tx.hybrid_cash) || 0;
+  const hybridUpi = Number(tx.hybrid_upi) || 0;
+
+  // Same test as the app's priceIncludesTax: whichever reading lands closer
+  // to the recorded total is the one the bill was written under. Prices now
+  // include the tax, so it sits inside the total; very old bills added it.
+  const net = subtotal - discount;
+  const taxIncluded = Math.abs(net - total) <= Math.abs(net + tax - total);
+  const roundOff = total - (taxIncluded ? net : net + tax);
+
+  const row = (label, value, cls = '') =>
+    `<li class="row ${cls}"><span>${label}</span><span class="num">${value}</span></li>`;
+
+  let payment = escHtml(tx.payment_method || 'Cash');
+  if (hybridCash > 0.005 || hybridUpi > 0.005) {
+    payment += ` <span class="muted">(Cash ${fmt(hybridCash, sym)} + UPI ${fmt(hybridUpi, sym)})</span>`;
+  }
+
+  const barcode = barcodeSvg(rawInvoiceNo);
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Invoice #${invoiceNo} — ${storeName}</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<title>Invoice ${invoiceNo} — ${storeName}</title>
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Spline+Sans+Mono:wght@400;500&family=Ubuntu:wght@700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Inter',sans-serif;background:#f0f4f8;color:#1a1a2e;min-height:100vh;padding:24px 16px}
-.card{background:#fff;max-width:540px;margin:0 auto;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,.08)}
-.header{background:#006e25;padding:28px 28px 24px;color:#fff}
-.header-top{display:flex;align-items:center;gap:14px;margin-bottom:16px}
-.logo-img{width:52px;height:52px;border-radius:10px;object-fit:cover;background:#fff}
-.logo-placeholder{width:52px;height:52px;border-radius:10px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;color:#fff}
-.store-name{font-size:20px;font-weight:700;color:#fff}
-.store-sub{font-size:12px;color:rgba(255,255,255,.75);margin-top:2px}
-.invoice-badge{background:rgba(255,255,255,.18);border-radius:8px;padding:10px 16px;display:flex;justify-content:space-between;align-items:center}
-.invoice-label{font-size:11px;font-weight:600;color:rgba(255,255,255,.7);text-transform:uppercase;letter-spacing:.6px}
-.invoice-no{font-size:17px;font-weight:700;color:#fff}
-.invoice-date{font-size:12px;color:rgba(255,255,255,.8);text-align:right}
-.body{padding:24px 28px}
-.section-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:#8a9bb0;margin-bottom:8px}
-.customer-box{background:#f7fafc;border-radius:10px;padding:12px 16px;margin-bottom:20px}
-.customer-name{font-size:15px;font-weight:600;color:#1a1a2e}
-.customer-phone{font-size:12px;color:#8a9bb0;margin-top:2px}
-table{width:100%;border-collapse:collapse;margin-bottom:4px}
-thead tr{border-bottom:1px solid #e8edf2}
-thead th{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#8a9bb0;padding:6px 4px;text-align:left}
-thead th.center{text-align:center}
-thead th.right{text-align:right}
-tbody tr{border-bottom:1px solid #f0f4f8}
-tbody td{font-size:13px;color:#1a1a2e;padding:10px 4px;vertical-align:top}
-tbody td.center{text-align:center}
-tbody td.right{text-align:right}
-.totals{margin-top:12px;border-top:1px solid #e8edf2;padding-top:12px}
-.total-row{display:flex;justify-content:space-between;font-size:13px;color:#4a5568;margin-bottom:6px}
-.total-row.grand{font-size:16px;font-weight:700;color:#1a1a2e;margin-top:8px;padding-top:8px;border-top:2px solid #e8edf2}
-.total-row .label{font-weight:500}
-.status-badge{display:inline-block;background:#e6f4ea;color:#006e25;font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;letter-spacing:.4px;margin-bottom:20px}
-.payment-method{font-size:12px;color:#8a9bb0;margin-bottom:20px}
-.divider{height:1px;background:#e8edf2;margin:16px 0}
-.footer-row{display:flex;justify-content:space-between;font-size:12px;color:#8a9bb0;flex-wrap:wrap;gap:4px}
-.footer-info span{display:block;margin-bottom:3px}
-.powered{margin-top:20px;text-align:center;font-size:11px;color:#b0bec5}
-.powered a{color:#006e25;font-weight:600;text-decoration:none}
-@media print{body{background:#fff;padding:0}.card{box-shadow:none;border-radius:0}}
+body{font-family:'Lato',sans-serif;background:#fff;color:#171D14;-webkit-font-smoothing:antialiased}
+main{max-width:390px;min-height:100vh;margin:0 auto;background:#fff;display:flex;flex-direction:column;justify-content:space-between}
+@media (min-width:420px){body{background:#F0F6E7;padding:16px 0}main{min-height:0;box-shadow:0 4px 20px -4px rgba(23,29,20,.12);border-radius:8px;overflow:hidden}}
+ul{list-style:none}
+.px{padding-left:16px;padding-right:16px}
+.num,.mono{font-variant-numeric:tabular-nums}
+.mono{font-family:'Spline Sans Mono',monospace}
+.right{text-align:right}.center{text-align:center}
+.muted{color:#404A39}
+.lbl{font-size:10px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:#404A39}
+header{padding-top:16px;padding-bottom:12px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+.logo{height:64px;max-width:176px;object-fit:contain;margin-bottom:4px}
+.store-name{font-size:14px;font-weight:700;line-height:20px}
+.store-sub{font-size:11px;color:#404A39;line-height:1.35}
+.contacts{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 12px;padding-top:2px;font-size:11px;color:#404A39}
+.contacts span{display:inline-flex;align-items:center;gap:4px}
+.ic{width:12px;height:12px;color:#1D6D00;flex-shrink:0}
+.gst{display:inline-flex;align-items:center;gap:4px;padding-top:2px;font-size:11px}
+.card{background:#F0F6E7;border:1px solid rgba(191,202,181,.4);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.to{padding-bottom:8px;border-bottom:1px solid rgba(191,202,181,.4);display:flex;flex-direction:column;gap:2px}
+.kv{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:11px}
+.cust{font-size:12px;font-weight:700}
+.grid{display:grid;grid-template-columns:1.75fr 1fr .55fr 1fr;gap:8px;align-items:baseline}
+.thead{padding-top:6px;padding-bottom:6px;background:#F0F6E7;border-top:1px solid rgba(191,202,181,.4);border-bottom:1px solid rgba(191,202,181,.4)}
+.items .item{padding:10px 0;display:flex;flex-direction:column;gap:2px}
+.items .item+.item{border-top:1px solid rgba(191,202,181,.4)}
+.item-name{font-size:12px;font-weight:700;line-height:1.35;word-break:break-word}
+.item-amt{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.grid .num{font-size:11px}
+.item-note{font-family:'Spline Sans Mono',monospace;font-size:10px;color:#404A39;word-break:break-all}
+.dash{border-top:1px dashed #BFCAB5}
+.totals{padding-top:4px;padding-bottom:12px;display:flex;flex-direction:column;gap:8px}
+.rows{display:flex;flex-direction:column;gap:4px;padding-top:2px}
+.row{display:flex;align-items:center;justify-content:space-between;font-size:11px}
+.row span:first-child{color:#404A39}
+.row.disc .num{color:#1D6D00;font-weight:700}
+.row.due .num,.row.due span:first-child{color:#BA1A1A;font-weight:700}
+.row.grand{align-items:baseline;padding-top:8px;margin-top:4px;border-top:1px solid rgba(191,202,181,.5)}
+.row.grand span:first-child{font-size:14px;font-weight:700;color:#171D14}
+.row.grand .num{font-family:'Ubuntu',sans-serif;font-size:18px;font-weight:700}
+.row.pay span:last-child{font-weight:700;color:#171D14;text-align:right}
+.bc{padding-bottom:12px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.bc-in{display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:4px}
+.barcode{height:44px;max-width:100%;color:#171D14}
+.bc-no{font-size:10px;color:#404A39}
+footer{display:flex;flex-direction:column}
+.accent{height:4px;background:#74D652}
+.powered{padding:12px 16px 8px;display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none}
+.powered span{font-size:9px;font-weight:700;letter-spacing:.3px;color:#404A39}
+.powered img{height:16px;width:auto}
+.actions{position:sticky;bottom:0;background:rgba(255,255,255,.95);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);border-top:1px solid rgba(191,202,181,.4);padding:8px 16px;display:flex;gap:8px;z-index:20}
+.btn{flex:1;height:36px;border-radius:4px;font-family:'Lato',sans-serif;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.btn .ic{width:15px;height:15px}
+.btn-share{background:#fff;color:#171D14;border:1px solid rgba(191,202,181,.6)}
+.btn-dl{background:#1D6D00;color:#fff;border:0}
+.btn-dl .ic{color:#fff}
+@media print{body{background:#fff;padding:0}main{box-shadow:none;max-width:none}.actions{display:none}}
 </style>
 </head>
 <body>
-<div class="card">
-  <div class="header">
-    <div class="header-top">
-      ${logoUrl
-        ? `<img class="logo-img" src="${escHtml(logoUrl)}" alt="${storeName}">`
-        : `<div class="logo-placeholder">${escHtml((settings.store_name || 'B').charAt(0).toUpperCase())}</div>`}
-      <div>
-        <div class="store-name">${storeName}</div>
-        ${storeAddress ? `<div class="store-sub">${storeAddress}</div>` : ''}
+<main>
+  <div>
+    <header class="px">
+      ${logoUrl ? `<img class="logo" src="${escHtml(logoUrl)}" alt="${storeName}">` : ''}
+      <h1 class="store-name">${storeName}</h1>
+      ${storeAddress ? `<p class="store-sub">${storeAddress}</p>` : ''}
+      ${(storePhone || storeEmail) ? `
+      <div class="contacts">
+        ${storePhone ? `<span>${icon('call', 'ic')}<span class="num">${storePhone}</span></span>` : ''}
+        ${storeEmail ? `<span>${icon('mail', 'ic')}<span>${storeEmail}</span></span>` : ''}
+      </div>` : ''}
+      ${gstin ? `<div class="gst"><span class="lbl">GST:</span><span class="mono">${gstin}</span></div>` : ''}
+      ${upiId ? `<div class="gst"><span class="lbl">UPI:</span><span class="mono">${upiId}</span></div>` : ''}
+    </header>
+
+    <section class="px" style="padding-bottom:12px">
+      <article class="card">
+        ${(customerName || customerPhone) ? `
+        <div class="to">
+          <h2 class="lbl">Invoice To:</h2>
+          <div class="kv">
+            <span class="cust">${customerName}</span>
+            ${customerPhone ? `<span class="mono muted">${customerPhone}</span>` : ''}
+          </div>
+        </div>` : ''}
+        <div style="display:flex;flex-direction:column;gap:2px">
+          <div class="kv"><span class="lbl">Invoice No:</span><span class="mono" style="font-weight:500">${invoiceNo}</span></div>
+          <div class="kv"><span class="lbl">Date &amp; Time:</span><span class="num">${dateStr} - ${timeStr}</span></div>
+        </div>
+      </article>
+    </section>
+
+    <section>
+      <div class="px grid thead">
+        <span class="lbl">Item</span>
+        <span class="lbl right">Price</span>
+        <span class="lbl center">Qty</span>
+        <span class="lbl right">Net.Amt</span>
       </div>
-    </div>
-    <div class="invoice-badge">
-      <div>
-        <div class="invoice-label">Invoice</div>
-        <div class="invoice-no">#${invoiceNo}</div>
+      <ul class="px items">${itemRows}</ul>
+    </section>
+
+    <section class="px totals">
+      <div class="dash"></div>
+      <ul class="rows">
+        ${row('Sub Total', fmt(subtotal, sym))}
+        ${discount > 0.005 ? row('Discount', `−${fmt(discount, sym)}`, 'disc') : ''}
+        ${tax > 0.005 ? row(taxIncluded ? `${taxLabel} (included)` : taxLabel, taxIncluded ? fmt(tax, sym) : `+${fmt(tax, sym)}`) : ''}
+        ${Math.abs(roundOff) >= 0.005 ? row('Round Off', `${roundOff > 0 ? '+' : ''}${fmt(roundOff, sym)}`) : ''}
+        ${row('Total Amount', fmt(total, sym), 'grand')}
+        ${balanceDue > 0.005 ? row('Paid', fmt(total - balanceDue, sym)) + row('Balance Due', fmt(balanceDue, sym), 'due') : ''}
+        <li class="row pay"><span>Payment Method</span><span>${payment}</span></li>
+      </ul>
+    </section>
+
+    ${barcode ? `
+    <section class="px bc">
+      <div class="dash" style="width:100%"></div>
+      <div class="bc-in" aria-label="Invoice barcode ${invoiceNo}">
+        ${barcode}
+        <span class="mono bc-no">${invoiceNo}</span>
       </div>
-      <div class="invoice-date">
-        <div>${dateStr}</div>
-        <div>${timeStr}</div>
-      </div>
-    </div>
+    </section>` : ''}
   </div>
 
-  <div class="body">
-    ${customerName ? `
-    <div class="section-label">Bill To</div>
-    <div class="customer-box">
-      <div class="customer-name">${customerName}</div>
-      ${customerPhone ? `<div class="customer-phone">${customerPhone}</div>` : ''}
-    </div>` : ''}
+  <footer>
+    <div class="accent" aria-hidden="true"></div>
+    <a class="powered" href="https://billcat.in">
+      <span>Powered By</span>
+      <img src="https://billcat.in/images/billcat-wordmark.png" alt="BillCat">
+    </a>
+  </footer>
 
-    <div class="section-label">Items</div>
-    <table>
-      <thead>
-        <tr>
-          <th>Item</th>
-          <th class="center">Qty</th>
-          <th class="right">Price</th>
-          <th class="right">Total</th>
-        </tr>
-      </thead>
-      <tbody>${itemRows}</tbody>
-    </table>
-
-    <div class="totals">
-      <div class="total-row"><span class="label">Subtotal</span><span>${fmt(subtotal, sym)}</span></div>
-      ${discount > 0 ? `<div class="total-row"><span class="label">Discount</span><span>-${fmt(discount, sym)}</span></div>` : ''}
-      ${tax > 0 ? `<div class="total-row"><span class="label">${taxLabel}</span><span>${fmt(tax, sym)}</span></div>` : ''}
-      <div class="total-row grand"><span class="label">Total</span><span>${fmt(total, sym)}</span></div>
-    </div>
-
-    <div class="divider"></div>
-    <div class="status-badge">✓ PAID</div>
-    <div class="payment-method">Payment via ${escHtml(tx.payment_method || 'Cash')}</div>
-
-    ${(gstin || upiId || storePhone || storeEmail) ? `
-    <div class="divider"></div>
-    <div class="footer-row">
-      <div class="footer-info">
-        ${storePhone ? `<span>📞 ${storePhone}</span>` : ''}
-        ${storeEmail ? `<span>✉️ ${storeEmail}</span>` : ''}
-      </div>
-      <div class="footer-info" style="text-align:right">
-        ${gstin ? `<span>GSTIN: ${gstin}</span>` : ''}
-        ${upiId ? `<span>UPI: ${upiId}</span>` : ''}
-      </div>
-    </div>` : ''}
-
-    <div class="powered">Powered by <a href="https://billcat.in">BillCat</a></div>
+  <div class="actions">
+    <button type="button" class="btn btn-share" id="share">${icon('share', 'ic')}<span>Share</span></button>
+    <button type="button" class="btn btn-dl" onclick="window.print()">${icon('download', 'ic')}<span>Download Bill</span></button>
   </div>
-</div>
+</main>
+<script>
+document.getElementById('share').addEventListener('click', async function () {
+  var data = { title: document.title, url: location.href };
+  if (navigator.share) {
+    try { await navigator.share(data); } catch (e) {}
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(location.href);
+    alert('Bill link copied');
+  } catch (e) {
+    prompt('Copy this bill link', location.href);
+  }
+});
+</script>
 </body>
 </html>`;
 }
