@@ -74,6 +74,18 @@
       "source": "/billing-software-for-electrical-shop.html",
       "destination": "/billing-software-for-electrical-shop",
       "permanent": true
+    },
+    {
+      "source": "/downloads/BillCat-Setup.exe",
+      "missing": [{ "type": "query", "key": "dl" }],
+      "destination": "/api/count-download?p=windows",
+      "permanent": false
+    },
+    {
+      "source": "/downloads/BillCat.dmg",
+      "missing": [{ "type": "query", "key": "dl" }],
+      "destination": "/api/count-download?p=mac",
+      "permanent": false
     }
   ],
   "rewrites": [
