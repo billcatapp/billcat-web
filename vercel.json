@@ -76,6 +76,16 @@
       "permanent": true
     },
     {
+      "source": "/billing-software-in-trichy.html",
+      "destination": "/billing-software-in-trichy",
+      "permanent": true
+    },
+    {
+      "source": "/billing-software-in-tamil-nadu.html",
+      "destination": "/billing-software-in-tamil-nadu",
+      "permanent": true
+    },
+    {
       "source": "/downloads/BillCat-Setup.exe",
       "missing": [{ "type": "query", "key": "dl" }],
       "destination": "/api/count-download?p=windows",
@@ -148,6 +158,14 @@
     {
       "source": "/billing-software-for-electrical-shop",
       "destination": "/billing-software-for-electrical-shop.html"
+    },
+    {
+      "source": "/billing-software-in-trichy",
+      "destination": "/billing-software-in-trichy.html"
+    },
+    {
+      "source": "/billing-software-in-tamil-nadu",
+      "destination": "/billing-software-in-tamil-nadu.html"
     },
     {
       "source": "/g/:code",
