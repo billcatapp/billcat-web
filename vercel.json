@@ -86,6 +86,21 @@
       "permanent": true
     },
     {
+      "source": "/billing-software-in-chennai.html",
+      "destination": "/billing-software-in-chennai",
+      "permanent": true
+    },
+    {
+      "source": "/guides/index.html",
+      "destination": "/guides",
+      "permanent": true
+    },
+    {
+      "source": "/guides/how-to-make-gst-bill.html",
+      "destination": "/guides/how-to-make-gst-bill",
+      "permanent": true
+    },
+    {
       "source": "/downloads/BillCat-Setup.exe",
       "missing": [{ "type": "query", "key": "dl" }],
       "destination": "/api/count-download?p=windows",
@@ -166,6 +181,18 @@
     {
       "source": "/billing-software-in-tamil-nadu",
       "destination": "/billing-software-in-tamil-nadu.html"
+    },
+    {
+      "source": "/billing-software-in-chennai",
+      "destination": "/billing-software-in-chennai.html"
+    },
+    {
+      "source": "/guides",
+      "destination": "/guides/index.html"
+    },
+    {
+      "source": "/guides/how-to-make-gst-bill",
+      "destination": "/guides/how-to-make-gst-bill.html"
     },
     {
       "source": "/g/:code",
